@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MAC Chat iA">
+<title>MAC Chat iA</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a7aff">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#dfeaff;--fg:#0b1830;--mut:#5a6b8a;--glass:rgba(255,255,255,.52);--line:rgba(255,255,255,.85);--blue:#0a7aff}
+[data-theme=dark]{--bg:#050b1a;--fg:#eef4ff;--mut:#93a5c6;--glass:rgba(40,58,96,.45);--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--fg);background:radial-gradient(90% 50% at 0 0,rgba(10,122,255,.45),transparent),radial-gradient(80% 50% at 100% 100%,rgba(90,200,250,.4),transparent),var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)}
+.glass{background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--line);box-shadow:inset 0 1px 1px var(--line),0 8px 28px rgba(0,30,90,.14)}
+header,footer{display:flex;gap:8px;align-items:center;padding:8px;border-radius:30px;margin:8px 0}
+h1{flex:1;text-align:center;font-size:17px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;min-height:40px;min-width:40px;border-radius:20px;padding:0 12px;transition:transform .15s}
+button:active{transform:scale(.93)}
+.blue{background:linear-gradient(160deg,#3da0ff,#0062e0);color:#fff}
+main{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:6px 0}
+.msg{max-width:84%;padding:10px 15px;border-radius:22px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;border-bottom-right-radius:7px}
+.msg.assistant{align-self:flex-start;border-bottom-left-radius:7px}
+.empty{margin:auto;text-align:center;color:var(--mut);padding:20px}
+textarea{flex:1;min-width:0;background:none;border:0;outline:0;resize:none;padding:8px 10px;max-height:120px}
+dialog{margin:auto auto 0;width:100%;max-width:560px;max-height:85%;border-radius:32px 32px 0 0;padding:20px;color:var(--fg)}
+dialog::backdrop{background:rgba(0,10,30,.35)}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+dialog input,dialog select,dialog textarea{width:100%;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:10px}
+.row{display:flex;gap:8px;margin-top:14px}.row button{flex:1}
+.chat{display:flex;gap:6px;margin-top:8px}.chat button:first-child{flex:1;text-align:left;background:var(--glass);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+.msg{flex-shrink:0}
+#down{position:fixed;right:20px;bottom:calc(90px + env(safe-area-inset-bottom))}#down[hidden]{display:none}
+#dList h3{font-size:13px;color:var(--mut);margin:14px 4px 0}
+.chat button:first-child{min-height:52px;padding:8px 14px}.chat small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+:focus-visible{outline:2px solid var(--blue)}
+#txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
+#mic.on{background:#ff3b30;color:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="glass">
+<button id="bList" aria-label="Conversaciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h16"/></svg></button>
+<h1>MAC Chat iA</h1>
+<button id="bNew" aria-label="Nuevo chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5"/><path d="M18.4 3.6a2 2 0 0 1 2.9 2.9L13 15l-4 1 1-4z"/></svg></button>
+<button id="bSet" aria-label="Ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+</header>
+<main id="log" aria-live="polite"></main>
+<button id="down" class="glass" aria-label="Ir al final" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+<footer class="glass">
+<textarea id="txt" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
+<button id="mic" aria-label="Dictar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+<button id="send" class="blue" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+</footer>
+
+<dialog id="dList" class="glass"><h2>Conversaciones</h2><input id="q" type="search" placeholder="Buscar en el historial" aria-label="Buscar"><div id="chats"></div><div class="row"><button class="blue" onclick="dList.close()">Cerrar</button></div></dialog>
+
+<dialog id="dSet" class="glass">
+<h2>Ajustes</h2>
+<label for="key">Clave API de OpenAI</label><input id="key" type="password" placeholder="sk-..." autocomplete="off">
+<label for="model">Modelo</label><select id="model"></select>
+<div class="row"><button id="load" class="glass">Cargar modelos</button></div>
+<label for="preset">Personalidad</label>
+<select id="preset"><option value="">Elegir una base…</option><option value="Eres un asistente amable, claro y útil.">Amable</option><option value="Eres un experto profesional. Responde con precisión y sin rodeos.">Profesional</option><option value="Eres un amigo divertido y cercano. Usas emojis con naturalidad.">Divertido</option></select>
+<textarea id="persona" rows="3" aria-label="Instrucciones de personalidad"></textarea>
+<div class="row"><button id="theme" class="glass">Cambiar claro/oscuro</button></div>
+<div class="row"><button id="install" class="glass" hidden>Instalar app</button></div>
+<div class="row"><button id="save" class="blue">Guardar</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('mac_'+k))??d}catch{return d}};
+const set=(k,v)=>{try{localStorage.setItem('mac_'+k,JSON.stringify(v))}catch{alert('No se pudo guardar en este navegador.')}};
+let cfg=get('cfg',{key:'',model:'',persona:'Eres un asistente amable, claro y útil.',theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'});
+let chats=get('chats',[]),cur=chats[0],busy=false;
+const theme=()=>document.documentElement.dataset.theme=cfg.theme;
+
+function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
+function bubble(m){return el('div','msg '+m.role+(m.role==='user'?' blue':' glass'),m.content)}
+function render(){
+  $('log').replaceChildren(...(cur?.msgs.length?cur.msgs.map(bubble):[el('div','empty',cfg.key?'¿En qué te ayudo hoy?':'Toca Ajustes y pega tu clave API para empezar.')]));
+  $('log').scrollTop=$('log').scrollHeight;
+}
+function models(list){
+  const all=[...new Set([cfg.model,...list].filter(Boolean))];
+  $('model').replaceChildren(...all.map(m=>new Option(m,m)));
+  if(!all.length)$('model').add(new Option('Primero carga los modelos',''));
+  $('model').value=cfg.model||all[0]||'';
+}
+async function loadModels(){
+  const r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+$('key').value.trim()}});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error?.message||r.status);
+  const list=d.data.filter(m=>/^(gpt|o\d)/.test(m.id)&&!/audio|realtime|image|tts|transcribe|search|instruct|codex/.test(m.id)).sort((a,b)=>b.created-a.created).map(m=>m.id);
+  if(!cfg.model)cfg.model=list.find(m=>/^gpt-[\d.]+-mini$/.test(m))||list[0]||'';
+  models(list);
+}
+async function send(){
+  const text=$('txt').value.trim();
+  if(!text||busy)return;
+  if(!cfg.key||!cfg.model){$('bSet').click();return}
+  if(!cur){cur={title:text.slice(0,40),msgs:[],date:Date.now()};chats.unshift(cur)}
+  const chat=cur;
+  chat.msgs.push({role:'user',content:text});
+  $('txt').value='';busy=true;$('send').disabled=true;chat.date=Date.now();render();
+  const b=bubble({role:'assistant',content:'…'});$('log').append(b);
+  const space=el('div','','');space.style.minHeight=$('log').clientHeight+'px';$('log').append(space);
+  const mine=b.previousElementSibling;$('log').scrollTop+=mine.getBoundingClientRect().top-$('log').getBoundingClientRect().top;
+  let out='';
+  try{
+    const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model,stream:true,messages:[{role:'system',content:cfg.persona},...chat.msgs.slice(-30)]})});
+    if(!r.ok)throw Error((await r.json()).error?.message||r.status);
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+    for(;;){
+      const{done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split('\n');buf=lines.pop();
+      for(const l of lines){
+        if(!l.startsWith('data: ')||l.includes('[DONE]'))continue;
+        out+=JSON.parse(l.slice(6)).choices[0]?.delta?.content||'';
+        b.textContent=out;arrow();
+      }
+    }
+    chat.msgs.push({role:'assistant',content:out});
+  }catch(e){
+    if(out)chat.msgs.push({role:'assistant',content:out});
+    else{chat.msgs.pop();if(!chat.msgs.length){chats=chats.filter(c=>c!==chat);if(cur===chat)cur=null}$('txt').value=text}
+    alert('No se pudo responder: '+e.message);
+  }
+  busy=false;$('send').disabled=false;set('chats',chats);if(!b.isConnected||!out)render();else arrow();
+}
+function end(){const l=$('log'),last=[...l.querySelectorAll('.msg')].pop();return last?last.offsetTop+last.offsetHeight-l.offsetTop-l.clientHeight:0}
+function arrow(){$('down').hidden=end()-$('log').scrollTop<60}
+function list(){
+  const q=$('q').value.toLowerCase(),today=new Date().setHours(0,0,0,0);let group='';
+  const out=[];
+  [...chats].sort((a,b)=>(b.date||0)-(a.date||0)).filter(c=>(c.title+c.msgs.map(m=>m.content).join(' ')).toLowerCase().includes(q)).forEach(c=>{
+    const g=c.date>=today?'Hoy':c.date>=today-6*864e5?'Últimos 7 días':'Anteriores';
+    if(g!==group)out.push(el('h3','',group=g));
+    const row=el('div','chat',''),open=el('button','',c.title),ren=el('button','',''),del=el('button','','');
+    open.append(el('small','',c.msgs.at(-1)?.content.slice(0,80)||''));
+    ren.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>';ren.ariaLabel='Renombrar';
+    del.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';del.ariaLabel='Borrar conversación';
+    open.onclick=()=>{cur=c;render();$('dList').close();arrow()};
+    ren.onclick=()=>{const t=prompt('Nuevo nombre',c.title);if(t?.trim()){c.title=t.trim();set('chats',chats);list()}};
+    del.onclick=()=>{if(busy||!confirm('¿Borrar esta conversación?'))return;chats=chats.filter(x=>x!==c);if(cur===c)cur=null;set('chats',chats);list();render();arrow()};
+    row.append(open,ren,del);out.push(row);
+  });
+  $('chats').replaceChildren(...out);
+  if(!out.length)$('chats').textContent=q?'Sin resultados.':'Aún no hay conversaciones.';
+}
+$('q').oninput=list;
+$('log').onscroll=arrow;
+$('down').onclick=()=>$('log').scrollTo({top:end()+8,behavior:'smooth'});
+let prompt_;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e;$('install').hidden=false});
+$('install').onclick=async()=>{await prompt_.prompt();$('install').hidden=true};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+$('mic').onclick=()=>{
+  if(rec){rec.stop();return}
+  if(!SR){alert('Este navegador no permite dictar. Prueba con Chrome o usa el micrófono del teclado.');return}
+  const base=$('txt').value.trim();
+  rec=new SR();rec.lang='es-ES';rec.interimResults=true;rec.continuous=false;
+  rec.onresult=e=>{$('txt').value=(base?base+' ':'')+[...e.results].map(r=>r[0].transcript).join('')};
+  rec.onerror=e=>{if(e.error!=='aborted'&&e.error!=='no-speech')alert(e.error==='not-allowed'?'Activa el permiso del micrófono.':'No se pudo dictar: '+e.error)};
+  rec.onend=()=>{rec=null;$('mic').classList.remove('on');$('mic').ariaPressed='false'};
+  rec.start();$('mic').classList.add('on');$('mic').ariaPressed='true';
+};
+$('send').onclick=()=>{if(rec){rec.onresult=null;rec.abort()}send()};
+$('bNew').onclick=()=>{if(busy)return;cur=null;render();$('txt').focus()};
+$('bList').onclick=()=>{list();$('dList').showModal()};
+$('bSet').onclick=()=>{$('key').value=cfg.key;$('persona').value=cfg.persona;models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
+$('load').onclick=()=>loadModels().catch(e=>alert('No se pudieron cargar: '+e.message));
+$('preset').onchange=e=>{if(e.target.value)$('persona').value=e.target.value};
+$('theme').onclick=()=>{cfg.theme=cfg.theme==='dark'?'light':'dark';theme();set('cfg',cfg)};
+$('save').onclick=async()=>{
+  cfg.key=$('key').value.trim();cfg.persona=$('persona').value;cfg.model=$('model').value;
+  if(cfg.key&&!cfg.model){try{await loadModels()}catch(e){alert('Revisa tu clave: '+e.message);return}}
+  set('cfg',cfg);$('dSet').close();render();
+};
+theme();render();
+</script>
+</body>
+</html>
