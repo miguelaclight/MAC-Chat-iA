@@ -61,6 +61,7 @@ h2:focus{outline:0}
 @keyframes cierre{from{clip-path:circle(150% at var(--x,75%) var(--y,5%))}to{clip-path:circle(0 at var(--x,75%) var(--y,5%))}}
 h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[data-theme=dark] h1 img{background:#fff;border-radius:17px;padding:3px 10px}
 #q{margin:16px 0 12px}#persona{margin-top:14px}#chats{margin-top:4px;line-height:1.6}.chat{margin-top:12px}
+.msg small{display:block;font-size:11px;opacity:.55;margin-top:4px}#chip{align-self:flex-start;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#chip[hidden]{display:none}footer{gap:2px}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -77,7 +78,9 @@ h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[
 </header>
 <main id="log" aria-live="polite"></main>
 <button id="down" class="glass" aria-label="Ir al final" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+<button id="chip" class="glass" hidden></button>
 <footer class="glass">
+<button id="clip" aria-label="Adjuntar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.700 4.7l-8.500 8.5a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/></svg></button><input id="file" type="file" accept="image/*,.pdf,.txt,.csv,.md,.json" hidden>
 <textarea id="txt" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
 <button id="mic" aria-label="Dictar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
 <button id="send" class="blue" aria-label="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
@@ -100,6 +103,7 @@ h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[
 <label for="key">Clave API de OpenAI</label><input id="key" type="password" placeholder="sk-..." autocomplete="off">
 <label for="model">Modelo</label><select id="model"></select>
 <div class="row"><button id="load" class="glass">Cargar modelos</button></div>
+<label><input type="checkbox" id="auto" style="width:auto"> Elegir modelo automáticamente</label>
 <label for="voice">Mige es</label><select id="voice"><option value="marin">Femenina</option><option value="cedar">Masculino</option></select>
 <label for="preset">Personalidad</label>
 <select id="preset"><option value="">Elegir una base…</option><option value="Eres un asistente amable, claro y útil.">Amable</option><option value="Eres un experto profesional. Responde con precisión y sin rodeos.">Profesional</option><option value="Eres un amigo divertido y cercano. Usas emojis con naturalidad.">Divertido</option></select>
@@ -119,7 +123,7 @@ let chats=get('chats',[]),cur=null,busy=false;
 const theme=()=>document.documentElement.dataset.theme=cfg.theme;
 
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
-function bubble(m){return el('div','msg '+m.role+(m.role==='user'?' blue':' glass'),m.content)}
+function bubble(m){const b=el('div','msg '+m.role+(m.role==='user'?' blue':' glass'),m.content);if(m.model)b.append(el('small','',m.model));return b}
 function render(){
   $('log').replaceChildren(...(cur?.msgs.length?cur.msgs.map(bubble):[el('div','empty',cfg.key?'¿En qué te ayudo hoy?':'Toca Ajustes y pega tu clave API para empezar.')]));
   $('log').scrollTop=$('log').scrollHeight;
@@ -139,20 +143,28 @@ async function loadModels(){
   models(list);
 }
 async function send(){
-  const text=$('txt').value.trim();
-  if(!text||busy)return;
+  let text=$('txt').value.trim();const f=att;
+  if((!text&&!f)||busy)return;
+  const ask=text||'Analiza este archivo';text=ask;
   if(!cfg.key||!cfg.model){$('bSet').click();return}
   if(!cur||cur.voz){cur={title:text.slice(0,40),msgs:[],date:Date.now()};chats.unshift(cur)}
   const chat=cur;
-  chat.msgs.push({role:'user',content:text});
+  const msg={role:'user',content:text+(f?'\n📎 '+f.name:'')};chat.msgs.push(msg);if(f){files.set(msg,f);setAtt(null)}
   $('txt').value='';busy=true;$('send').disabled=true;chat.date=Date.now();render();
   const b=bubble({role:'assistant',content:'…'});$('log').append(b);
   const space=el('div','','');space.style.minHeight=$('log').clientHeight+'px';$('log').append(space);
   const mine=b.previousElementSibling;$('log').scrollTop+=mine.getBoundingClientRect().top-$('log').getBoundingClientRect().top;
-  let out='';
+  let out='',used='';
   try{
-    const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model:cfg.model,stream:true,messages:[{role:'system',content:system(text)},...chat.msgs.slice(-30)]})});
+    await loadTiers();
+    const recent=chat.msgs.slice(-30),file=[...recent.slice(-6)].reverse().map(m=>files.get(m)).find(Boolean);
+    let model=pick(ask,file);
+    const messages=[{role:'system',content:system(ask)},...recent.map(m=>{const x=files.get(m);return{role:m.role,content:x&&x===file?[{type:'text',text:m.content},x.part]:m.content}})];
+    const call=()=>fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.key},body:JSON.stringify({model,stream:true,messages})});
+    let r=await call();
+    if(!r.ok&&model!==cfg.model&&[400,403,404].includes(r.status)){model=cfg.model;r=await call()}
     if(!r.ok)throw Error((await r.json()).error?.message||r.status);
+    used=model;
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){
       const{done,value}=await rd.read();if(done)break;
@@ -164,10 +176,10 @@ async function send(){
         b.textContent=out;arrow();
       }
     }
-    chat.msgs.push({role:'assistant',content:out});
+    chat.msgs.push({role:'assistant',content:out,model:used});b.title=used;b.append(el('small','',used));
   }catch(e){
     if(out)chat.msgs.push({role:'assistant',content:out});
-    else{chat.msgs.pop();if(!chat.msgs.length){chats=chats.filter(c=>c!==chat);if(cur===chat)cur=null}$('txt').value=text}
+    else{chat.msgs.pop();if(!chat.msgs.length){chats=chats.filter(c=>c!==chat);if(cur===chat)cur=null}$('txt').value=text;if(f)setAtt(f)}
     alert('No se pudo responder: '+e.message);
   }
   busy=false;$('send').disabled=false;set('chats',chats);if(!b.isConnected||!out)render();else arrow();
@@ -215,15 +227,55 @@ $('mic').onclick=()=>{
   rec.onend=()=>{rec=null;$('mic').classList.remove('on');$('mic').ariaPressed='false'};
   rec.start();$('mic').classList.add('on');$('mic').ariaPressed='true';
 };
+const files=new WeakMap();let att=null,tiers=null;
+function setAtt(f){att=f;$('chip').hidden=!f;$('chip').textContent=f?'📎 '+f.name+'  ✕':''}
+const dataURL=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});
+$('clip').onclick=()=>$('file').click();
+$('chip').onclick=()=>setAtt(null);
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    if(f.type.startsWith('image/')){
+      const img=await createImageBitmap(f),k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');
+      c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+      setAtt({name:f.name,kind:'image',size:f.size,part:{type:'image_url',image_url:{url:c.toDataURL('image/jpeg',.82)}}});
+    }else if(/\.pdf$/i.test(f.name)){
+      if(f.size>8e6){alert('El PDF no puede pasar de 8 MB.');return}
+      setAtt({name:f.name,kind:'pdf',size:f.size,part:{type:'file',file:{filename:f.name,file_data:await dataURL(f)}}});
+    }else if(/\.(txt|csv|md|json)$/i.test(f.name)){
+      const t=await f.text();if(t.length>40000)alert('El archivo es largo: solo se enviará el comienzo.');
+      setAtt({name:f.name,kind:'text',size:t.length,part:{type:'text',text:'Contenido de '+f.name+':\n'+t.slice(0,40000)}});
+    }else alert('Ese tipo de archivo todavía no se admite.');
+  }catch{alert('No se pudo leer el archivo.')}
+};
+async function loadTiers(){
+  if(tiers)return;
+  try{
+    const r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+cfg.key}});if(!r.ok)return;
+    const ids=(await r.json()).data.map(m=>m.id);
+    const top=name=>ids.map(id=>[id,id.match(new RegExp('^gpt-([\\d.]+)-'+name+'$'))]).filter(x=>x[1]).sort((a,b)=>parseFloat(b[1][1])-parseFloat(a[1][1]))[0]?.[0];
+    tiers={low:top('luna')||top('mini')||top('nano'),mid:top('sol'),high:top('astra')};
+    if(tiers.low){cfg.mini=tiers.low;set('cfg',cfg)}
+  }catch{}
+}
+function pick(text,file){
+  if(cfg.auto===false||!tiers)return cfg.model;
+  const deep=/a fondo|detalladamente|paso a paso|investiga|demuestra|arquitectura|depura|código|programa/i.test(text);
+  const hard=deep||text.length>500||/analiza|compara|explica|resume|calcula|traduce|redacta|plan|contrato/i.test(text);
+  let level=hard?'mid':'low';
+  if(file)level=file.kind==='image'?(hard&&text!=='Analiza este archivo'?'mid':'low'):(file.size>(file.kind==='pdf'?1e6:15000)||hard?'mid':'low');
+  if(deep&&(text.length>300||(file&&file.kind!=='image')))level='high';
+  return tiers[level]||(level==='high'&&tiers.mid)||cfg.model;
+}
 $('send').onclick=()=>{if(rec){rec.onresult=null;rec.abort()}send()};
 $('bNew').onclick=()=>{if(busy)return;learn(true);cur=null;render();$('txt').focus()};
 $('bList').onclick=()=>{list();$('dList').showModal()};
-$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
+$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;$('auto').checked=cfg.auto!==false;gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
 $('load').onclick=()=>loadModels().catch(e=>alert('No se pudieron cargar: '+e.message));
 $('preset').onchange=e=>{if(e.target.value)$('persona').value=e.target.value};
 $('theme').onclick=()=>{cfg.theme=cfg.theme==='dark'?'light':'dark';theme();set('cfg',cfg)};
 $('save').onclick=async()=>{
-  cfg.key=$('key').value.trim();cfg.persona=$('persona').value;cfg.voice=$('voice').value;cfg.model=$('model').value;
+  cfg.key=$('key').value.trim();cfg.persona=$('persona').value;cfg.voice=$('voice').value;cfg.auto=$('auto').checked;tiers=null;cfg.model=$('model').value;
   if(cfg.key&&!cfg.model){try{await loadModels()}catch(e){alert('Revisa tu clave: '+e.message);return}}
   set('cfg',cfg);$('dSet').close();render();
 };
@@ -265,6 +317,7 @@ async function learn(force){
   learning=true;
   try{
     const auth={Authorization:'Bearer '+cfg.key};
+    await loadTiers();
     if(!cfg.mini){const d=await(await fetch('https://api.openai.com/v1/models',{headers:auth})).json();cfg.mini=(d.data||[]).filter(m=>/^gpt-[\d.]+-nano$/.test(m.id)).sort((a,b)=>b.created-a.created)[0]?.id||cfg.model;set('cfg',cfg)}
     const before=[...mem];
     const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({model:cfg.mini,response_format:{type:'json_object'},messages:[{role:'system',content:'Mantienes la memoria de una persona. Responde solo JSON: {"agregar":["frase corta"],"borrar":[números]}. Agrega datos duraderos sobre ella (nombre, gustos, proyectos, metas, o lo que pida recordar). No repitas. Borra lo que ella corrija o pida olvidar. Nunca guardes contraseñas, claves, documentos de identidad ni datos bancarios.'},{role:'user',content:JSON.stringify({memoria:before.map((t,i)=>i+': '+t),mensajes:news.slice(-20)})}]})});
@@ -347,8 +400,9 @@ async function startLive(){
     const auth={Authorization:'Bearer '+cfg.key};
     const all=await(await fetch('https://api.openai.com/v1/models',{headers:auth})).json();
     const model=(all.data||[]).map(m=>m.id).filter(id=>/^gpt-live-[\d.]+$/.test(id)).sort((a,b)=>parseFloat(b.slice(9))-parseFloat(a.slice(9)))[0]||'gpt-live-1.1';
+    await loadTiers();
     if(live!==v)return;
-    const r=await fetch('https://api.openai.com/v1/live/sessions',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({session:{model,audio:{output:{voice:cfg.voice||'marin'}},instructions:system()+' Habla en español, con frases breves.',delegation:{type:'responses',responses:{model:cfg.model,instructions:system()}}},transport:{type:'webrtc',sdp:v.pc.localDescription.sdp}})});
+    const r=await fetch('https://api.openai.com/v1/live/sessions',{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify({session:{model,audio:{output:{voice:cfg.voice||'marin'}},instructions:system()+' Habla en español, con frases breves.',delegation:{type:'responses',responses:{model:cfg.auto!==false&&tiers?.mid||cfg.model,instructions:system()}}},transport:{type:'webrtc',sdp:v.pc.localDescription.sdp}})});
     const d=await r.json();
     if(!r.ok)throw Error(d.error?.message||r.status);
     if(live!==v)return;
