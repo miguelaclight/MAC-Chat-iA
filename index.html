@@ -62,6 +62,7 @@ h2:focus{outline:0}
 h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[data-theme=dark] h1 img{background:#fff;border-radius:17px;padding:3px 10px}
 #q{margin:16px 0 12px}#persona{margin-top:14px}#chats{margin-top:4px;line-height:1.6}.chat{margin-top:12px}
 .msg small{display:block;font-size:11px;opacity:.55;margin-top:4px}#chip{align-self:flex-start;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#chip[hidden]{display:none}footer{gap:2px}
+#used{font-size:11px;color:var(--mut);text-align:center;margin-bottom:-4px}#used:empty{display:none}#autoInfo{font-size:13px;color:var(--mut);margin-top:8px}dialog select:disabled{opacity:.45}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -79,6 +80,7 @@ h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[
 <main id="log" aria-live="polite"></main>
 <button id="down" class="glass" aria-label="Ir al final" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
 <button id="chip" class="glass" hidden></button>
+<p id="used"></p>
 <footer class="glass">
 <button id="clip" aria-label="Adjuntar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.700 4.7l-8.500 8.5a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/></svg></button><input id="file" type="file" accept="image/*,.pdf,.txt,.csv,.md,.json" hidden>
 <textarea id="txt" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
@@ -102,6 +104,7 @@ h1 img{height:34px;max-width:100%;object-fit:contain;display:block;margin:auto}[
 
 <label for="key">Clave API de OpenAI</label><input id="key" type="password" placeholder="sk-..." autocomplete="off">
 <label for="model">Modelo</label><select id="model"></select>
+<p id="autoInfo" role="status"></p>
 <div class="row"><button id="load" class="glass">Cargar modelos</button></div>
 <label><input type="checkbox" id="auto" style="width:auto"> Elegir modelo automáticamente</label>
 <label for="voice">Mige es</label><select id="voice"><option value="marin">Femenina</option><option value="cedar">Masculino</option></select>
@@ -123,8 +126,10 @@ let chats=get('chats',[]),cur=null,busy=false;
 const theme=()=>document.documentElement.dataset.theme=cfg.theme;
 
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
-function bubble(m){const b=el('div','msg '+m.role+(m.role==='user'?' blue':' glass'),m.content);if(m.model)b.append(el('small','',m.model));return b}
+function bubble(m){const b=el('div','msg '+m.role+(m.role==='user'?' blue':' glass'),m.content);return b}
+function showModel(name){const m=name||[...(cur?.msgs||[])].reverse().find(x=>x.model)?.model;$('used').textContent=m?'Modelo: '+m:''}
 function render(){
+  showModel();
   $('log').replaceChildren(...(cur?.msgs.length?cur.msgs.map(bubble):[el('div','empty',cfg.key?'¿En qué te ayudo hoy?':'Toca Ajustes y pega tu clave API para empezar.')]));
   $('log').scrollTop=$('log').scrollHeight;
 }
@@ -164,7 +169,7 @@ async function send(){
     let r=await call();
     if(!r.ok&&model!==cfg.model&&[400,403,404].includes(r.status)){model=cfg.model;r=await call()}
     if(!r.ok)throw Error((await r.json()).error?.message||r.status);
-    used=model;
+    used=model;showModel(used);
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){
       const{done,value}=await rd.read();if(done)break;
@@ -176,7 +181,7 @@ async function send(){
         b.textContent=out;arrow();
       }
     }
-    chat.msgs.push({role:'assistant',content:out,model:used});b.title=used;b.append(el('small','',used));
+    chat.msgs.push({role:'assistant',content:out,model:used});cfg.last=used;set('cfg',cfg);
   }catch(e){
     if(out)chat.msgs.push({role:'assistant',content:out});
     else{chat.msgs.pop();if(!chat.msgs.length){chats=chats.filter(c=>c!==chat);if(cur===chat)cur=null}$('txt').value=text;if(f)setAtt(f)}
@@ -267,10 +272,17 @@ function pick(text,file){
   if(deep&&(text.length>300||(file&&file.kind!=='image')))level='high';
   return tiers[level]||(level==='high'&&tiers.mid)||cfg.model;
 }
+async function autoState(){
+  const on=$('auto').checked;$('model').disabled=on;$('autoInfo').hidden=!on;
+  if(!on)return;
+  const show=()=>$('autoInfo').textContent=(cfg.last?'Último usado: '+cfg.last+'. ':'')+(tiers?'Automático entre: '+[tiers.low,tiers.mid,tiers.high].filter(Boolean).join(', '):'Se elegirá según cada mensaje.');
+  show();if(cfg.key){await loadTiers();show()}
+}
+$('auto').onchange=autoState;
 $('send').onclick=()=>{if(rec){rec.onresult=null;rec.abort()}send()};
 $('bNew').onclick=()=>{if(busy)return;learn(true);cur=null;render();$('txt').focus()};
 $('bList').onclick=()=>{list();$('dList').showModal()};
-$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;$('auto').checked=cfg.auto!==false;gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
+$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;$('auto').checked=cfg.auto!==false;autoState();gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
 $('load').onclick=()=>loadModels().catch(e=>alert('No se pudieron cargar: '+e.message));
 $('preset').onchange=e=>{if(e.target.value)$('persona').value=e.target.value};
 $('theme').onclick=()=>{cfg.theme=cfg.theme==='dark'?'light':'dark';theme();set('cfg',cfg)};
