@@ -87,6 +87,15 @@ dialog:not(#dVoice):not(.side){margin:auto;border-radius:28px;max-height:90%}
 #tText,#tVoz{display:none!important}.wave{display:inline;width:16px;height:16px;margin:0 6px -2px 0;color:var(--blue)}
 #recBar{flex:1;min-width:0;display:flex;align-items:center;gap:8px}#recBar[hidden]{display:none}#recW{flex:1;min-width:0;height:34px}#recT{font-variant-numeric:tabular-nums}
 footer.rec #txt,footer.rec #clip{display:none}#mic.on svg{fill:currentColor}#mic:disabled{opacity:.4}
+footer{flex-wrap:wrap;align-items:flex-end}
+textarea#txt{flex:1 1 0;max-height:35vh;overflow-y:auto}
+#recBar{flex:1 1 0}
+#chip{flex:0 0 100%;display:flex;padding:4px 6px 0}#chip[hidden]{display:none}
+#chip{position:relative;align-self:flex-start}
+#chip img,#chip .doc{width:96px;height:96px;border-radius:18px;border:1px solid var(--line);object-fit:cover}
+#chip .doc{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:10px;background:var(--glass);font-size:12px;overflow:hidden}
+#chip .doc span{overflow-wrap:anywhere;max-height:52px;overflow:hidden}#chip .doc b{border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:11px}
+#chip button{position:absolute;left:72px;top:8px;min-width:28px;min-height:28px;padding:0;background:#fff;color:#0b1830;box-shadow:0 1px 6px rgba(0,0,0,.25);font-size:13px}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -104,9 +113,9 @@ footer.rec #txt,footer.rec #clip{display:none}#mic.on svg{fill:currentColor}#mic
 <main id="log" aria-live="polite"></main>
 <button id="down" class="glass" aria-label="Ir al final" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
 <div id="dock">
-<button id="chip" class="glass" hidden></button>
 <p id="used"></p>
 <footer class="glass">
+<div id="chip" hidden></div>
 <button id="clip" aria-label="Adjuntar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.700 4.7l-8.500 8.5a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/></svg></button><input id="file" type="file" accept="image/*,.pdf,.txt,.csv,.md,.json" hidden>
 <div id="recBar" hidden><button id="recX" aria-label="Cancelar grabación">✕</button><span id="recT"></span><canvas id="recW"></canvas></div>
 <textarea id="txt" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
@@ -311,10 +320,22 @@ async function transcribe(blob){
 $('mic').onclick=()=>R?R.finish(false):startRec();
 $('recX').onclick=cancelRec;
 const files=new WeakMap();let att=null,tiers=null;
-function setAtt(f){att=f;$('chip').hidden=!f;$('chip').textContent=f?'📎 '+f.name+'  ✕':''}
+function setAtt(f){att=f;$('chip').hidden=!f;const c=$('chip');c.replaceChildren();
+  if(f){
+    let view;
+    if(f.kind==='image'){view=el('img','','');view.src=f.part.image_url.url;view.alt=f.name}
+    else{view=el('div','doc','');view.append(el('span','',f.name),el('b','',f.name.split('.').pop().toUpperCase()))}
+    const x=el('button','','✕');x.ariaLabel='Quitar archivo';x.onclick=()=>setAtt(null);
+    c.append(view,x);
+  }
+}
 const dataURL=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});
 $('clip').onclick=()=>$('file').click();
-$('chip').onclick=()=>setAtt(null);
+const native=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+function grow(){const t=$('txt');if(!t.offsetParent)return;t.style.height='auto';t.style.height=Math.min(t.scrollHeight,innerHeight*.35)+'px'}
+Object.defineProperty($('txt'),'value',{get(){return native.get.call(this)},set(v){native.set.call(this,v);grow()}});
+$('txt').addEventListener('input',grow);
+addEventListener('resize',grow);
 $('file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
