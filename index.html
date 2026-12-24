@@ -71,6 +71,19 @@ main#log{position:fixed;inset:0;padding:calc(82px + env(safe-area-inset-top)) 12
 .msg pre{white-space:pre-wrap;background:rgba(10,30,70,.1);border-radius:12px;padding:10px;font-size:14px;margin:4px 0}.msg code{font-family:monospace;background:rgba(10,30,70,.1);border-radius:5px;padding:0 4px}.msg pre code{background:none;padding:0}
 .msg strong.h{display:block;font-size:1.1em}.msg a{color:var(--blue)}
 .pic{display:block;margin-top:8px;text-decoration:none}.pic img{display:block;width:min(100%,320px);border-radius:16px}#vImg img{max-height:32vh;max-width:100%;border-radius:20px}#vImg[hidden]{display:none}
+#sideSet{display:none}
+@media(min-width:900px){
+#bList,#bSet{display:none}
+#dList.side{position:fixed;inset:0 auto 0 0;width:300px;height:100%;max-height:none;margin:0;padding:18px 14px;border-radius:0 26px 26px 0;display:flex;flex-direction:column;overflow:hidden;z-index:4}
+#dList.side>*{flex-shrink:0}#dList.side #chats{flex:1;min-height:0;overflow-y:auto}#dList.side>.row:last-of-type{display:none}
+#dList.side #sideSet{display:block;margin-top:12px}
+header,#dock{left:300px;right:0;width:auto;max-width:820px;margin-left:auto;margin-right:auto}
+main#log{left:300px;padding-left:max(16px,calc((100vw - 1120px)/2));padding-right:max(16px,calc((100vw - 1120px)/2))}
+h1{text-align:left;padding-left:10px}h1 img{margin:0}
+dialog:not(#dVoice):not(.side){margin:auto;border-radius:28px;max-height:90%}
+#down{right:max(24px,calc((100vw - 1120px)/2))}
+.ctl,#me,#vText{width:100%;max-width:600px;align-self:center}
+}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -107,7 +120,7 @@ main#log{position:fixed;inset:0;padding:calc(82px + env(safe-area-inset-top)) 12
 <div class="row"><button id="addMem" class="glass">Añadir</button><button id="wipe" class="glass">Borrar todo</button></div>
 <div class="row"><button class="blue" onclick="dBrain.close()">Cerrar</button></div></dialog>
 
-<dialog id="dList" class="glass"><h2 tabindex="-1" autofocus>Conversaciones</h2><div class="row"><button id="tText">Texto</button><button id="tVoz">En vivo</button></div><input id="q" type="search" placeholder="Buscar en el historial" aria-label="Buscar"><div id="chats"></div><div class="row"><button class="blue" onclick="dList.close()">Cerrar</button></div></dialog>
+<dialog id="dList" class="glass"><h2 tabindex="-1" autofocus>Conversaciones</h2><div class="row"><button id="tText">Texto</button><button id="tVoz">En vivo</button></div><input id="q" type="search" placeholder="Buscar en el historial" aria-label="Buscar"><div id="chats"></div><button id="sideSet" class="glass">Ajustes</button><div class="row"><button class="blue" onclick="dList.close()">Cerrar</button></div></dialog>
 
 <dialog id="dSet" class="glass">
 <h2 tabindex="-1" autofocus>Ajustes</h2>
@@ -131,7 +144,8 @@ main#log{position:fixed;inset:0;padding:calc(82px + env(safe-area-inset-top)) 12
 <script>
 const $=id=>document.getElementById(id);
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('mac_'+k))??d}catch{return d}};
-const set=(k,v)=>{try{localStorage.setItem('mac_'+k,JSON.stringify(v))}catch{alert('No se pudo guardar en este navegador.')}};
+const set=(k,v)=>{try{localStorage.setItem('mac_'+k,JSON.stringify(v))}catch{alert('No se pudo guardar en este navegador.')}
+  if(k==='chats'||k==='voz')queueMicrotask(()=>{if($('dList').classList.contains('side'))list()})};
 let cfg=get('cfg',{key:'',model:'',persona:'Eres un asistente amable, claro y útil.',theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'});
 let chats=get('chats',[]),cur=null,busy=false;
 const theme=()=>document.documentElement.dataset.theme=cfg.theme;
@@ -539,7 +553,17 @@ addEventListener('pagehide',endLive);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&live){hangUp()}});
 if(/live/.test(cfg.model)){cfg.model='';set('cfg',cfg)}
 new ResizeObserver(()=>{document.documentElement.style.setProperty('--dock',$('dock').offsetHeight+8+'px');arrow()}).observe($('dock'));
-theme();render();
+const wide=matchMedia('(min-width:900px)'),side=$('dList'),closeList=side.close.bind(side);
+side.close=()=>{if(!wide.matches)closeList()};
+function layout(){
+  if(side.open)closeList();
+  side.classList.toggle('side',wide.matches);
+  if(wide.matches){list();side.show()}
+}
+wide.addEventListener('change',layout);
+$('sideSet').onclick=()=>$('bSet').click();
+$('txt').addEventListener('keydown',e=>{if(wide.matches&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('send').click()}});
+theme();render();layout();
 </script>
 </body>
 </html>
