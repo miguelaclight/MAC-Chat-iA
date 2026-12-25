@@ -169,6 +169,7 @@ main#log{top:var(--vtop,0px);bottom:var(--kb,0px);height:auto}
 <textarea id="persona" rows="3" aria-label="Instrucciones de personalidad"></textarea>
 <div class="row"><button id="bBrain" class="glass">Cerebro de Mige</button></div>
 <div class="row"><button id="bAbout" class="glass">Acerca de Mige</button></div>
+<label><input type="checkbox" id="autoTheme" style="width:auto"> Tema automático según la hora (oscuro de 6 p. m. a 6 a. m.)</label>
 <div class="row"><button id="theme" class="glass">Cambiar claro/oscuro</button></div>
 <div class="row"><button id="install" class="glass" hidden>Instalar app</button></div>
 <div class="row"><button id="save" class="blue">Guardar</button></div>
@@ -181,7 +182,9 @@ const set=(k,v)=>{if(k==='chats'||k==='mem')setTimeout(()=>window.cloudSoon?.(),
   if(k==='chats'||k==='voz')queueMicrotask(()=>{if($('dList').classList.contains('side'))list()})};
 let cfg=get('cfg',{key:'',model:'',persona:'Eres un asistente amable, claro y útil.',theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'});
 let chats=get('chats',[]),cur=null,busy=false;
-const theme=()=>document.documentElement.dataset.theme=cfg.theme;
+const nightNow=()=>{const h=new Date().getHours();return h>=18||h<6};
+const theme=()=>{const t=cfg.autoTheme?(nightNow()?'dark':'light'):cfg.theme;document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t==='dark'?'#050b1a':'#0a7aff')};
+setInterval(theme,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)theme()});
 
 function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 const TYPING='<span class="typing" role="status" aria-label="Mige está escribiendo"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="tg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="36" y2="36"><stop stop-color="#00d4ff"/><stop offset=".55" stop-color="#0a5cff"/><stop offset="1" stop-color="#5b21e6"/></linearGradient></defs><circle class="r1" cx="20" cy="20" r="17"/><circle class="r2" cx="20" cy="20" r="11.5"/><path class="core" d="M20 12C21 17.5 22.500 19 28 20C22.500 21 21 22.500 20 28C19 22.500 17.500 21 12 20C17.500 19 19 17.500 20 12Z"/><g class="orb"><rect x="17.500" y="0.500" width="5" height="5" rx="1.500"/></g></svg></span>';
@@ -400,6 +403,7 @@ async function autoState(){
   show();if(cfg.key){await loadTiers();show()}
 }
 $('auto').onchange=autoState;
+$('autoTheme').onchange=e=>{cfg.autoTheme=e.target.checked;set('cfg',cfg);theme()};
 const WANT=/(genera|crea|créa|haz|dibuja|dibúja|diseña)[a-záéíóú]*\b[^.?!]{0,60}(imagen|foto|dibujo|ilustraci[oó]n|logo|p[oó]ster|afiche|fondo de pantalla|sticker)|^\s*dib[uú]ja/i;
 const EDIT=/(edita|cambia|cámbia|modifica|quita|quíta|agrega|añade|ponle|hazl[ao]|convierte|conviérte)/i;
 const DB=new Promise((ok,no)=>{const r=indexedDB.open('mige',1);r.onupgradeneeded=()=>r.result.createObjectStore('img');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -464,10 +468,10 @@ $('send').onclick=async()=>{if(R){R.finish(true);return}if(waiting)return;if(!aw
 idb('readonly',o=>o.getAllKeys()).then(keys=>{const used=new Set([...chats,...get('voz',[])].flatMap(c=>c.msgs.map(m=>m.img)));keys.filter(k=>!used.has(k)).forEach(k=>idb('readwrite',o=>o.delete(k)))}).catch(()=>{});
 $('bNew').onclick=()=>{if(busy)return;learn(true);cur=null;render();$('txt').focus()};
 $('bList').onclick=()=>{list();$('dList').showModal()};
-$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;$('quality').value=cfg.quality||'medium';$('auto').checked=cfg.auto!==false;autoState();gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
+$('bSet').onclick=()=>{$('voice').value=cfg.voice||'marin';$('key').value=cfg.key;$('persona').value=cfg.persona;$('quality').value=cfg.quality||'medium';$('autoTheme').checked=!!cfg.autoTheme;$('auto').checked=cfg.auto!==false;autoState();gender();models([]);$('dSet').showModal();if(cfg.key)loadModels().catch(()=>{})};
 $('load').onclick=()=>loadModels().catch(e=>alert('No se pudieron cargar: '+e.message));
 $('preset').onchange=e=>{if(e.target.value)$('persona').value=e.target.value};
-$('theme').onclick=()=>{cfg.theme=cfg.theme==='dark'?'light':'dark';theme();set('cfg',cfg)};
+$('theme').onclick=()=>{cfg.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';cfg.autoTheme=false;$('autoTheme').checked=false;theme();set('cfg',cfg)};
 $('save').onclick=async()=>{
   cfg.key=$('key').value.trim();cfg.persona=$('persona').value;cfg.voice=$('voice').value;cfg.quality=$('quality').value;cfg.auto=$('auto').checked;tiers=null;cfg.model=$('model').value;
   if(cfg.key&&!cfg.model){try{await loadModels()}catch(e){alert('Revisa tu clave: '+e.message);return}}
