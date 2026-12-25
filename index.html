@@ -229,7 +229,7 @@ async function send(){
   const msg={role:'user',content:text+(f?'\n📎 '+f.name:'')};chat.msgs.push(msg);if(f){files.set(msg,f);setAtt(null)}
   $('txt').value='';busy=true;$('send').disabled=true;chat.date=Date.now();render();
   const b=bubble({role:'assistant',content:''});b.innerHTML=TYPING;$('log').append(b);
-  const space=el('div','','');space.style.flexShrink=0;$('log').append(space);
+  const space=el('div','','');space.style.flexShrink=0;space.className='space';$('log').append(space);
   const fit=()=>{const l=$('log'),p=getComputedStyle(l),prev=b.previousElementSibling;if(!prev)return;space.style.height=Math.max(0,l.clientHeight-parseFloat(p.paddingTop)-parseFloat(p.paddingBottom)-prev.offsetHeight-b.offsetHeight-20)+'px'};fit();
   const mine=b.previousElementSibling;$('log').scrollTop+=mine.getBoundingClientRect().top-$('log').getBoundingClientRect().top-parseFloat(getComputedStyle($('log')).paddingTop);
   let out='',used='';
@@ -735,12 +735,19 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now(
 status();
 // teclado: se mide el espacio visible, sea cual sea el teclado
 const vv=window.visualViewport;let lastH=vv?vv.height:innerHeight;
+// al abrir el teclado: quita el espacio sobrante y deja visible lo último
+function showLast(){
+  const l=$('log');if(!l.querySelector('.msg'))return;
+  if(!busy)l.querySelector('.space')?.remove();
+  l.scrollTop=Math.max(0,end()+8);arrow();
+}
+$('txt').addEventListener('focus',()=>{if(!wide.matches)for(const ms of[60,350,700])setTimeout(showLast,ms)});
 function fitKeyboard(){
   if(!vv||vv.scale>1.05)return;
-  const l=$('log'),atEnd=end()-l.scrollTop<80,root=document.documentElement.style;
+  const l=$('log'),root=document.documentElement.style;
   const kb=Math.max(0,innerHeight-vv.height-vv.offsetTop);
   root.setProperty('--kb',kb+'px');root.setProperty('--vtop',vv.offsetTop+'px');
-  if(vv.height<lastH&&atEnd&&cur?.msgs.length)l.scrollTop=end()+8;
+  if(vv.height<lastH)showLast();
   const d=lastH-vv.height;
   lastH=vv.height;grow();arrow();
   if(Math.abs(d)>100&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
