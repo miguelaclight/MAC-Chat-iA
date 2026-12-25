@@ -222,7 +222,8 @@ async function send(){
   const msg={role:'user',content:text+(f?'\n📎 '+f.name:'')};chat.msgs.push(msg);if(f){files.set(msg,f);setAtt(null)}
   $('txt').value='';busy=true;$('send').disabled=true;chat.date=Date.now();render();
   const b=bubble({role:'assistant',content:''});b.innerHTML=TYPING;$('log').append(b);
-  const space=el('div','','');space.style.minHeight=$('log').clientHeight+'px';$('log').append(space);
+  const space=el('div','','');space.style.flexShrink=0;$('log').append(space);
+  const fit=()=>{const l=$('log'),p=getComputedStyle(l),prev=b.previousElementSibling;if(!prev)return;space.style.height=Math.max(0,l.clientHeight-parseFloat(p.paddingTop)-parseFloat(p.paddingBottom)-prev.offsetHeight-b.offsetHeight-20)+'px'};fit();
   const mine=b.previousElementSibling;$('log').scrollTop+=mine.getBoundingClientRect().top-$('log').getBoundingClientRect().top-parseFloat(getComputedStyle($('log')).paddingTop);
   let out='',used='';
   try{
@@ -243,10 +244,10 @@ async function send(){
       for(const l of lines){
         if(!l.startsWith('data: ')||l.includes('[DONE]'))continue;
         out+=JSON.parse(l.slice(6)).choices[0]?.delta?.content||'';
-        if(out){b.innerHTML=md(out);arrow()}
+        if(out){b.innerHTML=md(out);fit();arrow()}
       }
     }
-    chat.msgs.push({role:'assistant',content:out,model:used});cfg.last=used;set('cfg',cfg);
+    chat.msgs.push({role:'assistant',content:out,model:used});cfg.last=used;set('cfg',cfg);setTimeout(fit,0);
   }catch(e){
     if(out)chat.msgs.push({role:'assistant',content:out});
     else{chat.msgs.pop();if(!chat.msgs.length){chats=chats.filter(c=>c!==chat);if(cur===chat)cur=null}$('txt').value=text;if(f)setAtt(f)}
