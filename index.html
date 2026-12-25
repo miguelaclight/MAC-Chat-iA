@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mige 0.1">
 <title>Mige 0.1</title>
@@ -107,6 +107,10 @@ textarea#txt{flex:1 1 0;max-height:35vh;overflow-y:auto}
 @keyframes giro{to{transform:rotate(360deg)}}
 @keyframes late{50%{transform:scale(.45) rotate(90deg);opacity:.6}}
 @media(prefers-reduced-motion:reduce){.typing *{animation:none!important}}
+header{top:calc(env(safe-area-inset-top) + var(--vtop,0px))}
+#dock{bottom:calc(env(safe-area-inset-bottom) + var(--kb,0px))}
+main#log{top:var(--vtop,0px);bottom:var(--kb,0px);height:auto}
+#down{bottom:calc(var(--dock,100px) + env(safe-area-inset-bottom) + var(--kb,0px))!important}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -725,6 +729,24 @@ $('wipeCloud').onclick=async()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastPull>60000)sync(true)});
 status();
+// teclado: se mide el espacio visible, sea cual sea el teclado
+const vv=window.visualViewport;let lastH=vv?vv.height:innerHeight;
+function fitKeyboard(){
+  if(!vv||vv.scale>1.05)return;
+  const l=$('log'),atEnd=end()-l.scrollTop<80,root=document.documentElement.style;
+  const kb=Math.max(0,innerHeight-vv.height-vv.offsetTop);
+  root.setProperty('--kb',kb+'px');root.setProperty('--vtop',vv.offsetTop+'px');
+  if(vv.height<lastH&&atEnd&&cur?.msgs.length)l.scrollTop=end()+8;
+  const d=lastH-vv.height;
+  lastH=vv.height;grow();arrow();
+  if(Math.abs(d)>100&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    const slide=(e,y)=>e?.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
+    slide($('dock'),d);slide($('down'),d);
+    const empty=l.querySelector('.empty');
+    if(empty)slide(empty,d/2);else slide(l.querySelector('.msg:last-of-type'),d>0?24:-24);
+  }
+}
+vv?.addEventListener('resize',fitKeyboard);vv?.addEventListener('scroll',fitKeyboard);
 theme();render();layout();
 </script>
 </body>
