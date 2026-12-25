@@ -754,7 +754,7 @@ function fitKeyboard(){
     const slide=(e,y)=>e?.animate([{transform:`translateY(${y}px)`},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
     slide($('dock'),d);slide($('down'),d);
     const empty=l.querySelector('.empty');
-    if(empty)slide(empty,d/2);else slide(l.querySelector('.msg:last-of-type'),d>0?24:-24);
+    if(empty)slide(empty,d/2);
   }
 }
 vv?.addEventListener('resize',fitKeyboard);vv?.addEventListener('scroll',fitKeyboard);
