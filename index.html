@@ -112,6 +112,13 @@ header{top:calc(env(safe-area-inset-top) + var(--vtop,0px))}
 main#log{top:var(--vtop,0px);bottom:var(--kb,0px);height:auto}
 #down{bottom:calc(var(--dock,100px) + env(safe-area-inset-bottom) + var(--kb,0px))!important}
 #net{display:block;width:100%;height:320px;margin-top:10px;border-radius:20px;touch-action:none;background:radial-gradient(circle at 50% 45%,#0b2f6e,#020614 75%);box-shadow:inset 0 0 30px rgba(53,214,255,.25)}#netInfo{font-size:13px;color:var(--mut);margin-top:6px;text-align:center}#mems small{display:block;color:var(--mut)}
+.home{width:100%;max-width:520px;display:flex;flex-direction:column;gap:10px;padding:0;flex-shrink:0}
+.hello{font-size:24px;font-weight:700;background:linear-gradient(90deg,#00b4ff,#0a5cff,#6a2ee8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ask{margin-bottom:10px}
+.idea{display:flex;align-items:center;gap:12px;text-align:left;border-radius:22px;padding:12px 14px;color:var(--fg);animation:sube .45s both}
+.idea>i{flex:0 0 38px;height:38px;border-radius:13px;display:grid;place-items:center;font-style:normal;color:#fff;background:linear-gradient(150deg,#00c6ff,#0a5cff 60%,#5b21e6);box-shadow:0 0 14px rgba(10,122,255,.5)}
+.idea span{min-width:0}.idea strong{display:block;font-size:15px}.idea small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(prefers-reduced-motion:reduce){.idea{animation:none}}
 #vMute.off{background:#fff;color:#0b1830}#vEnd{background:#ff3b30}
 #txt:focus{outline:0}footer:focus-within{box-shadow:inset 0 1px 1px var(--line),0 0 0 4px rgba(10,122,255,.14),0 8px 28px rgba(0,30,90,.14)}
 #mic.on{background:#ff3b30;color:#fff}
@@ -203,8 +210,31 @@ function md(t){
 function showModel(name){const m=name||[...(cur?.msgs||[])].reverse().find(x=>x.model)?.model;$('used').textContent=m?'Modelo: '+m:''}
 function render(){
   showModel();
-  $('log').replaceChildren(...(cur?.msgs.length?cur.msgs.map(bubble):[el('div','empty',cfg.key?'¿En qué te ayudo hoy?':'Toca Ajustes y pega tu clave API para empezar.')]));
+  $('log').replaceChildren(...(cur?.msgs.length?cur.msgs.map(bubble):[cfg.key?home():el('div','empty','Toca Ajustes y pega tu clave API para empezar.')]));
   $('log').scrollTop=$('log').scrollHeight;
+}
+// inicio: saludo y propuestas armadas en el celular (no gastan la clave)
+function home(){
+  const box=el('div','empty home',''),h=new Date().getHours(),list=mem.map(neuron).sort((a,b)=>b.w-a.w);
+  let name=user?.displayName?.split(' ')[0]||'';
+  if(!name)for(const n of list){const m=n.t.match(/(?:se llama|su nombre es)\s+(\p{Lu}\p{L}+)/u);if(m){name=m[1];break}}
+  const hi=h<5||h>=19?'Buenas noches':h<12?'Buenos días':'Buenas tardes';
+  const asks=['¿Qué construimos hoy?','¿Por dónde seguimos?','¿Qué idea tienes en mente?','¿En qué te ayudo hoy?'];
+  box.append(el('p','hello',hi+(name?', '+name:'')),el('p','ask',asks[Math.random()*asks.length|0]));
+  const ideas=[],short=(t,n)=>t.length>n?t.slice(0,n).trim()+'…':t;
+  const write=t=>()=>{$('txt').value=t;$('txt').focus()};
+  const last=[...chats].sort((a,b)=>(b.date||0)-(a.date||0))[0];
+  if(last)ideas.push(['↻','Retoma donde quedaste',short(last.title,60),()=>{cur=last;render();arrow()}]);
+  const goal=list.find(n=>n.c==='Proyectos'||n.c==='Metas');
+  if(goal)ideas.push(['◎',goal.c==='Metas'?'Avanza tu meta':'Sigue tu proyecto',short(goal.t,70),write('Ayúdame a dar el siguiente paso con esto: '+goal.t)]);
+  const like=list.find(n=>n.c==='Gustos');
+  if(like)ideas.push(['✦','Algo para ti',short(like.t,70),write('Proponme algo nuevo relacionado con esto: '+like.t)]);
+  for(const x of[['✦','Crea una imagen','Describe lo que imaginas',write('Crea una imagen de ')],['≋','Hablemos en vivo','Conversa con Mige por voz',()=>$('bVoice').click()],['▤','Analiza un archivo','Sube una foto o un PDF',()=>$('clip').click()]]){if(ideas.length<3&&!ideas.some(i=>i[1]===x[1]))ideas.push(x)}
+  ideas.slice(0,3).forEach(([icon,title,sub,go],i)=>{
+    const b=el('button','idea glass',''),text=el('span','','');b.style.animationDelay=i*.09+'s';
+    text.append(el('strong','',title),el('small','',sub));b.append(el('i','',icon),text);b.onclick=go;box.append(b);
+  });
+  return box;
 }
 function models(list){
   const all=[...new Set([cfg.model,...list].filter(Boolean))];
@@ -765,7 +795,7 @@ function clearLocal(){chats=[];mem=[];cur=null;localStorage.setItem('mac_chats',
   a.onAuthStateChanged(auth,u=>{
     user=u;
     if(u){const owner=get('owner',null);if(owner&&owner!==u.uid)clearLocal();set('owner',u.uid);sync(true)}
-    status();
+    status();if(!cur&&!busy)render();
   });
 })().catch(()=>status('No se pudo conectar con el inicio de sesión. Revisa tu internet y vuelve a abrir la app.'));
 $('login').onclick=async()=>{
